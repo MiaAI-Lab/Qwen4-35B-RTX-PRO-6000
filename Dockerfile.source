@@ -1,0 +1,63 @@
+FROM ubuntu:24.04 AS vision-libs
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl cmake nasm build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /tmp/build
+
+# Build pinned libjpeg-turbo 3.1.4.1 (libturbojpeg.so.0)
+RUN curl -fsSL https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4.1/libjpeg-turbo-3.1.4.1.tar.gz -o jpeg.tar.gz \
+    && tar -xzf jpeg.tar.gz \
+    && cmake -S libjpeg-turbo-3.1.4.1 -B jpeg-build \
+       -DCMAKE_BUILD_TYPE=Release \
+       -DENABLE_STATIC=OFF \
+       -DENABLE_SHARED=ON \
+       -DWITH_TURBOJPEG=ON \
+       -DCMAKE_INSTALL_PREFIX=/opt/vision-libs \
+       -DCMAKE_INSTALL_LIBDIR=lib \
+    && cmake --build jpeg-build -j"$(nproc)" \
+    && cmake --install jpeg-build
+
+# Build pinned libwebp 1.6.0 (libwebpdecoder.so.3)
+RUN curl -fsSL https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz -o webp.tar.gz \
+    && tar -xzf webp.tar.gz \
+    && cmake -S libwebp-1.6.0 -B webp-build \
+       -DCMAKE_BUILD_TYPE=Release \
+       -DBUILD_SHARED_LIBS=ON \
+       -DWEBP_BUILD_ANIM_UTILS=OFF \
+       -DWEBP_BUILD_CWEBP=OFF \
+       -DWEBP_BUILD_DWEBP=OFF \
+       -DWEBP_BUILD_GIF2WEBP=OFF \
+       -DWEBP_BUILD_IMG2WEBP=OFF \
+       -DWEBP_BUILD_VWEBP=OFF \
+       -DWEBP_BUILD_WEBPINFO=OFF \
+       -DWEBP_BUILD_WEBPMUX=OFF \
+       -DWEBP_BUILD_EXTRAS=OFF \
+       -DCMAKE_INSTALL_PREFIX=/opt/vision-libs \
+       -DCMAKE_INSTALL_LIBDIR=lib \
+    && cmake --build webp-build -j"$(nproc)" \
+    && cmake --install webp-build
+
+FROM nvidia/cuda:13.0.2-base-ubuntu24.04
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates \
+      libcublas-13-0 \
+      libnccl2 \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /opt/tensorfold/bin /opt/tensorfold/lib /huggingface
+
+COPY --from=vision-libs /opt/vision-libs/lib/libturbojpeg.so* /opt/tensorfold/lib/
+COPY --from=vision-libs /opt/vision-libs/lib/libwebpdecoder.so* /opt/tensorfold/lib/
+COPY TensorFold/zig-out/native/bin/tensorfold-native /opt/tensorfold/bin/tensorfold-native
+
+ENV PATH=/opt/tensorfold/bin:$PATH \
+    HF_HOME=/huggingface \
+    NVIDIA_DRIVER_CAPABILITIES=compute,utility \
+    TENSORFOLD_LIBTURBOJPEG=/opt/tensorfold/lib/libturbojpeg.so.0 \
+    TENSORFOLD_LIBWEBP=/opt/tensorfold/lib/libwebpdecoder.so.3
+
+EXPOSE 8888
+ENTRYPOINT ["tensorfold-native"]
+CMD ["--version"]
