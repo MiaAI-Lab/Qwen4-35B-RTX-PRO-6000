@@ -20996,6 +20996,20 @@ index 08d95144c..383f295d1 100644
      }
  
      fn go(f: Function, s: Stream, grid: usize, block: u32, a: *launch_.Args) !void {
+diff --git a/zig/src/cuda/launch.zig b/zig/src/cuda/launch.zig
+index f280a0de0..89e42218b 100644
+--- a/zig/src/cuda/launch.zig
++++ b/zig/src/cuda/launch.zig
+@@ -20,7 +20,8 @@ pub fn rowThreads(rows: usize, many: u32, few: u32) u32 {
+ /// Argument values in kernel order; each must have exactly the C type of its kernel parameter.
+ pub const Args = struct {
+     pub const max_args = 48;
+-    pub const max_bytes = 2048;
++    // FlashNext's by-value GDN lane table alone takes 2312 bytes.
++    pub const max_bytes = 4096;
+ 
+     storage: [max_bytes]u8 align(16) = undefined,
+     offsets: [max_args]u16 = undefined,
 diff --git a/zig/src/cuda/qmmf.zig b/zig/src/cuda/qmmf.zig
 index c221a50e3..2153118c0 100644
 --- a/zig/src/cuda/qmmf.zig
