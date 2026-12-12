@@ -100,7 +100,7 @@ elif (( ! DRY )) && docker ps -a --format '{{.Names}}' | grep -qx "$CONTAINER_NA
 fi
 
 SERVE_ARGS=(
-  --host "$HOST"
+  --host 0.0.0.0  # bind inside the container; HOST only sets the published address (-p below)
   --port "$PORT"
   --name "$MODEL_NAME"
   --context "$CONTEXT"
